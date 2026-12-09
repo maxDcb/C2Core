@@ -139,6 +139,16 @@ namespace
             receiver.errorCodeToMsg(test_helpers::roundTripMessage(codeOnly), errorMsg);
             ok &= expect(!errorMsg.empty(), "each SSH error code should render a message");
         }
+        C2Message legacySuccess;
+        legacySuccess.set_errorCode(-1);
+        legacySuccess.set_returnvalue("STDOUT:\nkali\nExitCode: 0\n");
+        receiver.errorCodeToMsg(test_helpers::roundTripMessage(legacySuccess), errorMsg);
+        ok &= expect(errorMsg.empty(), "legacy SSH success with output should not report an error");
+
+        C2Message missingResult;
+        missingResult.set_errorCode(-1);
+        receiver.errorCodeToMsg(test_helpers::roundTripMessage(missingResult), errorMsg);
+        ok &= expect(errorMsg == "SSH execution failed.", "empty legacy SSH result should remain an error");
         return ok;
     }
 }

@@ -380,6 +380,10 @@ int SshExec::errorCodeToMsg(const C2Message& c2RetMessage, std::string& errorMsg
     switch (c2RetMessage.errorCode())
     {
     case 0: errorMsg.clear(); break;
+    // The 0.19.0 implant module leaves the default -1 on successful execution.
+    // Its response still carries HostKey/STDOUT/ExitCode; keep empty responses
+    // diagnosable rather than treating every missing code as success.
+    case -1: errorMsg = c2RetMessage.returnvalue().empty() ? "SSH execution failed." : ""; break;
     case ErrorLibssh2Init: errorMsg = "Failed to initialize libssh2."; break;
     case ErrorSocketInit: errorMsg = "Failed to initialize the network socket."; break;
     case ErrorResolve: errorMsg = "Failed to resolve the SSH host."; break;
