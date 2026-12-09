@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <atomic>
+#include <functional>
 #include <queue>
 #include <mutex>
 #include <vector>
@@ -68,6 +69,8 @@ public:
     bool addTask(const C2Message& task, const std::string& beaconHash);
     bool queueTaskIfSessionAlive(const std::string& beaconHash, const std::string& listenerHash, const C2Message& task);
     bool queueStopTaskIfSessionAlive(const std::string& beaconHash, const std::string& listenerHash, const C2Message& task);
+    using TaskQueueObserver = std::function<void(const std::string&, bool)>;
+    void setTaskQueueObserver(TaskQueueObserver observer);
         C2Message getTask(const std::string& beaconHash);
         C2Message getTask(const std::string& beaconHash, const std::string& listenerHash);
         bool addTaskResult(const C2Message& taskResult, const std::string& beaconHash);
@@ -123,4 +126,7 @@ protected:
 
 private:
     mutable std::mutex m_mutex;
+    mutable std::mutex m_taskObserverMutex;
+    TaskQueueObserver m_taskQueueObserver;
+    void notifyTaskQueueObserver(const std::string& commandId, bool inServerQueue);
 };

@@ -222,11 +222,15 @@ public:
         return static_cast<int>(m_messageToSend.size());
     }
 
-    void prependTask(const C2Message& task)
+    bool prependTask(const C2Message& task)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_messageToSend.size() < MaxPendingMessages)
+        {
             m_messageToSend.push_front(task);
+            return true;
+        }
+        return false;
     }
 
     C2Message getTask()

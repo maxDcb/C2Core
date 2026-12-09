@@ -480,24 +480,60 @@ bool Listener::queueStopTaskIfSessionAlive(const std::string& beaconHash, const 
 
 C2Message Listener::getTask(const std::string& beaconHash)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    std::shared_ptr<Session> match;
-    for (const auto& session : m_sessions)
+    C2Message task;
     {
-        if (beaconHash == session->getBeaconHash())
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::shared_ptr<Session> match;
+        for (const auto& session : m_sessions)
         {
-            if (match)
-                return C2Message();
-            match = session;
+            if (beaconHash == session->getBeaconHash())
+            {
+                if (match)
+                    return C2Message();
+                match = session;
+            }
         }
+        if (match) task = match->getTask();
     }
-    return match ? match->getTask() : C2Message();
+    if (!task.uuid().empty()) notifyTaskQueueObserver(task.uuid(), false);
+    return task;
 }
 
 C2Message Listener::getTask(const std::string& beaconHash, const std::string& listenerHash)
 {
     auto session = getSessionPtr(beaconHash, listenerHash);
-    return session ? session->getTask() : C2Message();
+    C2Message task = session ? session->getTask() : C2Message();
+    if (!task.uuid().empty()) notifyTaskQueueObserver(task.uuid(), false);
+    return task;
+}
+
+void Listener::setTaskQueueObserver(TaskQueueObserver observer)
+{
+    std::lock_guard<std::mutex> lock(m_taskObserverMutex);
+    m_taskQueueObserver = std::move(observer);
+}
+
+void Listener::notifyTaskQueueObserver(const std::string& commandId, bool inServerQueue)
+{
+    TaskQueueObserver observer;
+    {
+        std::lock_guard<std::mutex> lock(m_taskObserverMutex);
+        observer = m_taskQueueObserver;
+    }
+    if (!observer) return;
+    try { observer(commandId, inServerQueue); }
+    catch (const std::exception& error)
+    {
+#ifdef BUILD_TEAMSERVER
+        if (m_logger) m_logger->warn("Task queue observer failed for {}: {}", commandId, error.what());
+#endif
+    }
+    catch (...)
+    {
+#ifdef BUILD_TEAMSERVER
+        if (m_logger) m_logger->warn("Task queue observer failed for {}", commandId);
+#endif
+    }
 }
 
 
@@ -884,15 +920,20 @@ bool Listener::handleMessages(const std::string& input, std::string& output,
 
 void Listener::restoreTasks(const std::vector<PendingTask>& tasks)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    for (auto task = tasks.rbegin(); task != tasks.rend(); ++task)
+    std::vector<std::string> restoredIds;
     {
-        auto session = std::find_if(m_sessions.begin(), m_sessions.end(),
-            [&](const auto& candidate) {
-                return candidate->getBeaconHash() == task->route.beaconHash &&
-                       candidate->getListenerHash() == task->route.listenerHash;
-            });
-        if (session != m_sessions.end())
-            (*session)->prependTask(task->message);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        for (auto task = tasks.rbegin(); task != tasks.rend(); ++task)
+        {
+            auto session = std::find_if(m_sessions.begin(), m_sessions.end(),
+                [&](const auto& candidate) {
+                    return candidate->getBeaconHash() == task->route.beaconHash &&
+                           candidate->getListenerHash() == task->route.listenerHash;
+                });
+            if (session != m_sessions.end() && (*session)->prependTask(task->message)
+                && !task->message.uuid().empty())
+                restoredIds.push_back(task->message.uuid());
+        }
     }
+    for (const auto& id : restoredIds) notifyTaskQueueObserver(id, true);
 }
