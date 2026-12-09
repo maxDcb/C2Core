@@ -241,6 +241,17 @@ public:
         return C2Message();
     }
 
+    bool cancelQueuedTask(const std::string& commandId)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto task = std::find_if(m_messageToSend.begin(), m_messageToSend.end(),
+            [&commandId](const C2Message& pending) { return pending.uuid() == commandId; });
+        if (task == m_messageToSend.end())
+            return false;
+        m_messageToSend.erase(task);
+        return true;
+    }
+
     int addTaskResult(const C2Message& taskResult)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
