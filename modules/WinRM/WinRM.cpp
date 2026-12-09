@@ -181,6 +181,9 @@ int WinRM::errorCodeToMsg(const C2Message& c2RetMessage, std::string& errorMsg)
     switch (c2RetMessage.errorCode())
     {
     case 0: errorMsg.clear(); break;
+    // The 0.19.0 implant module leaves the default -1 after a successful
+    // command. It still returns the command output, including its exit code.
+    case -1: errorMsg = c2RetMessage.returnvalue().empty() ? "WinRM failed with an unknown error." : ""; break;
     case ERROR_CONFIG: errorMsg = "Failed with input data."; break;
     case ERROR_WSMAN_INIT: errorMsg = "Failed to initialize WinRM."; break;
     case ERROR_WSMAN_CREATE_SESSION: errorMsg = "Failed to create WinRM session."; break;

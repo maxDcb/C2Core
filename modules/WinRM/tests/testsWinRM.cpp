@@ -82,6 +82,18 @@ int main()
         std::string stale = "previous error";
         receiver.errorCodeToMsg(roundTripMessage(success), stale);
         ok &= expect(stale.empty(), "success clears an earlier error message");
+
+        C2Message legacySuccess;
+        legacySuccess.set_errorCode(-1);
+        legacySuccess.set_returnvalue("windows\\root\n[Code] 0\n");
+        receiver.errorCodeToMsg(roundTripMessage(legacySuccess), stale);
+        ok &= expect(stale.empty(), "legacy WinRM response with output should not report an error");
+
+        C2Message missingResult;
+        missingResult.set_errorCode(-1);
+        receiver.errorCodeToMsg(roundTripMessage(missingResult), stale);
+        ok &= expect(stale == "WinRM failed with an unknown error.",
+                     "empty legacy WinRM response should remain an error");
     }
 
     return ok ? 0 : 1;
