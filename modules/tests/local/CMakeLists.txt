@@ -54,7 +54,9 @@ if(WIN32)
         "${C2_THIRD_PARTY_SOURCE_DIR}"
         "${C2_THIRD_PARTY_SOURCE_DIR}/coffLoader/coffLoader"
         "${C2_THIRD_PARTY_SOURCE_DIR}/MemoryModule")
-    add_subdirectory("${C2_THIRD_PARTY_SOURCE_DIR}/coffLoader" coffLoader)
+    # Keep the vendor binary tree distinct from the CoffLoader module tree on
+    # case-insensitive Windows filesystems.
+    add_subdirectory("${C2_THIRD_PARTY_SOURCE_DIR}/coffLoader" vendorCoffLoader)
     add_library(Donut STATIC IMPORTED)
     set_target_properties(Donut PROPERTIES IMPORTED_LOCATION "${C2_DONUT_LIBRARY}")
 elseif(NOT TARGET Donut)
