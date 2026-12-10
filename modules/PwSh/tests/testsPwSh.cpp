@@ -59,10 +59,18 @@ bool expectErrorMessage(PwSh& module, int errorCode, const std::string& expected
 {
     C2Message message;
     message.set_errorCode(errorCode);
+    std::string wire;
+    if (!expect(message.SerializeToString(&wire), label + ": code-only response should serialize"))
+        return false;
+    C2Message received;
+    if (!expect(received.ParseFromArray(wire.data(), static_cast<int>(wire.size())), label + ": code-only response should parse"))
+        return false;
     std::string error;
 
     bool ok = true;
-    ok &= expect(module.errorCodeToMsg(message, error) == 0, label + ": errorCodeToMsg should return 0");
+    ok &= expect(received.errorCode() == errorCode, label + ": error code should survive transport");
+    ok &= expect(received.returnvalue().empty(), label + ": failed response should have no output");
+    ok &= expect(module.errorCodeToMsg(received, error) == 0, label + ": errorCodeToMsg should return 0");
     ok &= expect(error == expected, label + ": error text should match");
     return ok;
 }
@@ -193,9 +201,11 @@ int main()
         ok &= expectErrorMessage(module, 6, "Failed: RuntimeInfo - GetInterface CorRuntimeHost", "error code 6");
         ok &= expectErrorMessage(module, 7, "Failed: CorHost - GetDefaultDomain", "error code 7");
         ok &= expectErrorMessage(module, 8, "Failed: AppDomainThunk - QueryInterface", "error code 8");
+        ok &= expectErrorMessage(module, 9, "Failed: CLR is already started in this beacon process. PwSh cannot install its host control; initialize PwSh on a fresh beacon before other in-process .NET modules.", "already-started CLR error");
+        ok &= expectErrorMessage(module, 10, "Failed: ClrRuntimeHost - SetHostControl", "host-control error");
         ok &= expectErrorMessage(module, 11, "Failed: IdentityManagerProc", "error code 11");
         ok &= expectErrorMessage(module, 12, "Failed: IdentityMnaager - GetBindingIdentityFromStream", "error code 12");
-        ok &= expectErrorMessage(module, 13, "Failed: PwSh runner assembly could not be loaded in the current CLR AppDomain. This usually means the beacon process already has an incompatible CLR/AppDomain context; retry from a fresh beacon process or a process without an existing conflicting CLR. Original stage: DefaultAppDomain - Load_2", "error code 13");
+        ok &= expectErrorMessage(module, 13, "Failed: PwSh runner assembly could not be loaded in the current CLR AppDomain (DefaultAppDomain - Load_2). Check the runner assembly and its dependencies.", "error code 13");
         ok &= expectErrorMessage(module, 14, "Failed: DefaultAppDomain - Load_3", "error code 14");
         ok &= expectErrorMessage(module, 15, "Failed: No module loaded", "error code 15");
         ok &= expectErrorMessage(module, 21, "Failed: Assembly - GetType_2", "error code 21");
@@ -232,7 +242,7 @@ int main()
 
                 ok &= expect(module.init(cmd, message) == 0, "runner dll init should be accepted");
                 ok &= expect(module.process(message, retMessage) == 0, "runner dll should load");
-                ok &= expect(retMessage.errorCode() == -1, "runner dll load should not set an error code");
+                ok &= expect(retMessage.errorCode() == 0, "runner dll load should report success");
                 ok &= expect(retMessage.returnvalue() == "Success", "runner dll load should report success");
             }
 
@@ -243,7 +253,7 @@ int main()
 
                 ok &= expect(module.init(cmd, message) == 0, "runner command should be accepted");
                 ok &= expect(module.process(message, retMessage) == 0, "runner command should execute");
-                ok &= expect(retMessage.errorCode() == -1, "runner command should not set an error code");
+                ok &= expect(retMessage.errorCode() == 0, "runner command should report success");
                 ok &= expectContains(retMessage.returnvalue(), "c2core-pwsh-exec", "runner command output should be captured");
             }
 
@@ -255,7 +265,7 @@ int main()
 
                 ok &= expect(module.init(cmd, message) == 0, "runner import script should be accepted");
                 ok &= expect(module.process(message, retMessage) == 0, "runner import script should execute");
-                ok &= expect(retMessage.errorCode() == -1, "runner import script should not set an error code");
+                ok &= expect(retMessage.errorCode() == 0, "runner import script should report success");
             }
 
             {
@@ -281,6 +291,22 @@ int main()
             }
             std::filesystem::remove(runScript);
         }
+    }
+
+    {
+        PwSh module;
+        std::vector<std::string> cmd = {"pwSh", "init", testDataPath("rdm.dll").string(), "rdm.rdm"};
+        C2Message request;
+        C2Message response;
+        ok &= expect(module.init(cmd, request) == 0, "second runner init should be accepted");
+        ok &= expect(module.process(request, response) != 0, "second runner init should reject the started CLR");
+        std::string wire;
+        ok &= expect(response.SerializeToString(&wire), "started CLR error should serialize");
+        C2Message received;
+        ok &= expect(received.ParseFromArray(wire.data(), static_cast<int>(wire.size())), "started CLR error should parse");
+        ok &= expect(received.errorCode() == 9, "started CLR should use a dedicated error code");
+        ok &= expect(received.instruction() == "pwSh", "started CLR error should retain its instruction");
+        ok &= expect(received.returnvalue().empty(), "started CLR error should have no output");
     }
 #endif
 

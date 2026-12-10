@@ -30,7 +30,7 @@ if(C2CORE_BUILD_TESTS)
         add_executable(testsPwSh tests/testsPwSh.cpp PwSh.cpp)
     endif()
     # add_executable(testsPwSh WIN32 tests/testsPwSh.cpp PwSh.cpp HostControl.cpp AssemblyManager.cpp AssemblyStore.cpp HostMalloc.cpp MemoryManager.cpp ../ModuleCmd/syscall.cpp ../ModuleCmd/syscall.x64.obj)
-    target_link_libraries(testsPwSh )
+    target_link_libraries(testsPwSh PRIVATE c2_base64)
     set_property(TARGET testsPwSh PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
     add_custom_command(TARGET testsPwSh POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
     $<TARGET_FILE:testsPwSh> "${C2_TEST_BIN_OUTPUT_DIR}/$<TARGET_FILE_NAME:testsPwSh>")

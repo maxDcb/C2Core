@@ -2,7 +2,7 @@
   "name": "pwSh",
   "display_name": "pwSh",
   "kind": "module",
-  "description": "Initialize and use the in-memory PowerShell runner. The runner DLL is fixed to Tools/Any/any/rdm.dll.",
+  "description": "Initialize and use the in-memory PowerShell runner. Run pwSh init on a fresh beacon before other in-process .NET modules; it cannot install its host control after the CLR starts. The runner DLL is fixed to Tools/Any/any/rdm.dll.",
   "command_template": "pwSh {action} {command_or_script:q?} {arguments:raw?}",
   "target": "beacon",
   "requires_session": true,
